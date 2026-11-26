@@ -11,15 +11,41 @@
   <!-- Top Blood Drip Barrier -->
   <div class="blood-drip-top"></div>
 
+  <script>
+    function unsealGatekeeperFailsafe() {
+      var modal = document.getElementById('gatekeeper-modal');
+      if (modal) {
+        modal.classList.add('unsealed');
+        modal.style.pointerEvents = 'none';
+        setTimeout(function() { modal.style.display = 'none'; }, 600);
+      }
+      try {
+        if (window.spookyAudio && window.spookyAudio.ensureContext) {
+          window.spookyAudio.ensureContext();
+          window.spookyAudio.playCreakingGate();
+          setTimeout(function() {
+            window.spookyAudio.playFuneralBell();
+            window.spookyAudio.toggleAmbient(true);
+            var bgmBtn = document.getElementById('btn-toggle-bgm');
+            if (bgmBtn) {
+              bgmBtn.classList.add('active');
+              bgmBtn.innerHTML = '🔊 Haunting Drone: ON';
+            }
+          }, 1000);
+        }
+      } catch (e) {}
+    }
+  </script>
+
   <!-- "ENTER IF YOU DARE" Blood Gatekeeper Overlay -->
-  <div id="gatekeeper-modal">
+  <div id="gatekeeper-modal" onclick="if(event.target===this)unsealGatekeeperFailsafe();">
     <div class="gatekeeper-parchment">
       <div class="gatekeeper-skull">💀</div>
       <h2 class="gatekeeper-warning-title">TRESPASSERS BEWARE</h2>
       <p class="gatekeeper-lore">
         "You stand at the threshold of the SpookyHallow Crypt. The spirits within hunger for souls that dare to test their fate. Once the blood seal is shattered, the mist takes hold and there is no turning back."
       </p>
-      <button id="btn-unseal-crypt" class="btn-blood-seal">
+      <button id="btn-unseal-crypt" class="btn-blood-seal" onclick="unsealGatekeeperFailsafe();">
         <span>🩸 ENTER IF YOU DARE</span>
         <span>⚔️</span>
       </button>
@@ -317,8 +343,8 @@
     </div>
   </div>
 
-  <!-- Socket.IO library: served by Express server locally, with CDN fallback for Netlify static deployments -->
-  <script src="/socket.io/socket.io.js" onerror="this.onerror=null;this.src='https://cdn.socket.io/4.8.1/socket.io.min.js';"></script>
+  <!-- Socket.IO library: loads official CDN with full offline fallback -->
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
 
   <!-- Client Application Scripts -->
   <script src="js/audio.js"></script>

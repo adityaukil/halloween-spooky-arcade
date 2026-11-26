@@ -4,12 +4,26 @@
 let activeGameInstance = null;
 let currentGameKey = null;
 
-document.addEventListener('DOMContentLoaded', () => {
-  // 1. Initialize Ambient FX Canvas
-  window.ambientFx = new window.AmbientEffects('ambient-canvas');
+function bootSpookyArcade() {
+  console.log('🎃 Booting Spooky Halloween Arcade...');
 
-  // 2. Initialize Socket Network
-  window.spookyNetwork.connect();
+  // 1. Initialize Ambient FX Canvas (safe try/catch)
+  try {
+    if (window.AmbientEffects) {
+      window.ambientFx = new window.AmbientEffects('ambient-canvas');
+    }
+  } catch (e) {
+    console.warn('Ambient FX initialization notice:', e);
+  }
+
+  // 2. Initialize Socket Network with Offline/Netlify fallback
+  try {
+    if (window.spookyNetwork) {
+      window.spookyNetwork.connect();
+    }
+  } catch (e) {
+    console.warn('Network initialization notice:', e);
+  }
 
   // 3. Audio & UI control bindings
   initGatekeeper();
@@ -20,36 +34,69 @@ document.addEventListener('DOMContentLoaded', () => {
   initLeaderboardTabs();
   initGameOverModal();
 
-  console.log('🎃 Spooky Halloween Arcade successfully awakened!');
-});
+  console.log('🎃 Spooky Halloween Arcade successfully awakened and ready!');
+}
+
+// Ensure boot runs reliably whether DOMContentLoaded already fired or not
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootSpookyArcade);
+} else {
+  // DOM is already ready
+  bootSpookyArcade();
+}
 
 // "Enter If You Dare" Blood Gatekeeper
 function initGatekeeper() {
   const gateModal = document.getElementById('gatekeeper-modal');
   const enterBtn = document.getElementById('btn-unseal-crypt');
 
-  if (enterBtn && gateModal) {
-    enterBtn.addEventListener('click', () => {
+  if (gateModal) {
+    const unseal = () => {
       // 1. Initialize Audio
-      if (window.spookyAudio) {
-        window.spookyAudio.ensureContext();
-        window.spookyAudio.playCreakingGate();
-        setTimeout(() => {
-          window.spookyAudio.playFuneralBell();
-          window.spookyAudio.toggleAmbient(true);
-          const bgmBtn = document.getElementById('btn-toggle-bgm');
-          if (bgmBtn) {
-            bgmBtn.classList.add('active');
-            bgmBtn.innerHTML = '🔊 Haunting Drone: ON';
-          }
-        }, 1200);
+      try {
+        if (window.spookyAudio && window.spookyAudio.ensureContext) {
+          window.spookyAudio.ensureContext();
+          window.spookyAudio.playCreakingGate();
+          setTimeout(() => {
+            try {
+              window.spookyAudio.playFuneralBell();
+              window.spookyAudio.toggleAmbient(true);
+            } catch (e) {}
+            const bgmBtn = document.getElementById('btn-toggle-bgm');
+            if (bgmBtn) {
+              bgmBtn.classList.add('active');
+              bgmBtn.innerHTML = '🔊 Haunting Drone: ON';
+            }
+          }, 1000);
+        }
+      } catch (err) {
+        console.warn('Audio unlock notice:', err);
       }
 
       // 2. Hide gatekeeper with eerie animation
       gateModal.classList.add('unsealed');
+      gateModal.style.pointerEvents = 'none';
       setTimeout(() => {
         gateModal.style.display = 'none';
-      }, 800);
+      }, 700);
+    };
+
+    if (enterBtn) {
+      enterBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        unseal();
+      });
+      enterBtn.addEventListener('touchstart', (e) => {
+        e.stopPropagation();
+        unseal();
+      }, { passive: true });
+    }
+
+    // Safety fallback: clicking anywhere on the gatekeeper backdrop will unseal
+    gateModal.addEventListener('click', (e) => {
+      if (e.target === gateModal) {
+        unseal();
+      }
     });
   }
 }
@@ -132,6 +179,20 @@ function initArcadeButtons() {
     });
   });
 
+  // Make entire game card clickable for seamless UX
+  document.querySelectorAll('.game-card').forEach(card => {
+    card.style.cursor = 'pointer';
+    card.addEventListener('click', (e) => {
+      if (!e.target.closest('.btn-launch-game')) {
+        const btn = card.querySelector('.btn-launch-game');
+        const gameKey = btn ? btn.getAttribute('data-game') : null;
+        if (gameKey) {
+          launchGame(gameKey);
+        }
+      }
+    });
+  });
+
   if (closeGameBtn) {
     closeGameBtn.addEventListener('click', () => {
       closeGame();
@@ -158,6 +219,7 @@ function launchGame(gameKey) {
 
   currentGameKey = gameKey;
   gameModal.classList.add('visible');
+  gameModal.style.display = 'flex';
 
   // Set titles, instructions, and instantiate modern game classes
   if (gameKey === 'soulheist' || gameKey === 'tombstone') {
@@ -176,7 +238,6 @@ function launchGame(gameKey) {
 
   if (activeGameInstance) {
     activeGameInstance.start();
-    // Ensure keyboard and mouse focus are on the active window
     window.focus();
   }
 }
@@ -193,6 +254,7 @@ function closeGame() {
   const gameModal = document.getElementById('game-modal');
   if (gameModal) {
     gameModal.classList.remove('visible');
+    gameModal.style.display = 'none';
   }
 }
 
