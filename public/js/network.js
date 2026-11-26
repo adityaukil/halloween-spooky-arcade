@@ -28,13 +28,30 @@ class SpookyNetwork {
   }
 
   connect() {
-    // Check if io is loaded from socket.io.js
+    this.initFallbackScores();
+
+    // Check if io is loaded from socket.io.js or CDN
     if (typeof io === 'undefined') {
-      console.warn('Socket.IO client not found. Falling back to offline mode.');
+      console.warn('Socket.IO client not found. Running in standalone / Netlify mode.');
+      this.updateConnectionStatus(false);
       return;
     }
 
-    this.socket = io();
+    try {
+      this.socket = io({
+        timeout: 4000,
+        reconnectionAttempts: 3
+      });
+    } catch (e) {
+      console.warn('Socket initialization error:', e);
+      this.updateConnectionStatus(false);
+      return;
+    }
+
+    this.socket.on('connect_error', () => {
+      this.connected = false;
+      this.updateConnectionStatus(false);
+    });
 
     this.socket.on('connect', () => {
       this.connected = true;
@@ -207,6 +224,84 @@ class SpookyNetwork {
         avatar: this.identity.avatar,
         details
       });
+    } else {
+      // Standalone / Netlify client-side persistent mode
+      this.saveOfflineScore(game, score, details);
+    }
+  }
+
+  initFallbackScores() {
+    try {
+      const saved = localStorage.getItem('spooky_local_scores');
+      if (saved) {
+        this.scores = JSON.parse(saved);
+        this.renderAllLeaderboards();
+        return;
+      }
+    } catch (e) {}
+
+    this.scores = {
+      soulheist: [
+        { name: 'ShadowPhantom', score: 6450, date: '2026-10-12', avatar: '👻', details: 'Floor 4' },
+        { name: 'CryptThief', score: 4820, date: '2026-10-12', avatar: '🗝️', details: 'Floor 3' },
+        { name: 'GraveRobber', score: 3350, date: '2026-10-12', avatar: '💀', details: 'Floor 2' }
+      ],
+      necromancer: [
+        { name: 'ArchLich', score: 7800, date: '2026-10-12', avatar: '🧙‍♂️', details: 'Wave 8' },
+        { name: 'BloodWeaver', score: 5490, date: '2026-10-12', avatar: '🩸', details: 'Wave 6' },
+        { name: 'RuneMaster', score: 3900, date: '2026-10-12', avatar: '📜', details: 'Wave 4' }
+      ],
+      survivor: [
+        { name: 'VampireBane', score: 9200, date: '2026-10-12', avatar: '🧛‍♂️', details: 'Lv 10 • 120 Kills' },
+        { name: 'CarnivalSlayer', score: 6750, date: '2026-10-12', avatar: '🎃', details: 'Lv 7 • 85 Kills' },
+        { name: 'MidnightReaper', score: 4800, date: '2026-10-12', avatar: '🗡️', details: 'Lv 5 • 60 Kills' }
+      ]
+    };
+    this.renderAllLeaderboards();
+  }
+
+  saveOfflineScore(game, score, details = '') {
+    const list = this.scores[game] || [];
+    const prevMax = list.length > 0 ? list[0].score : 0;
+    const cleanScore = Math.floor(score);
+    const newEntry = {
+      id: Math.floor(1000 + Math.random() * 9000),
+      name: this.identity.name,
+      avatar: this.identity.avatar,
+      game,
+      score: cleanScore,
+      details: typeof details === 'object' ? JSON.stringify(details) : details,
+      date: new Date().toISOString()
+    };
+
+    list.push(newEntry);
+    list.sort((a, b) => b.score - a.score);
+    if (list.length > 10) list.pop();
+    this.scores[game] = list;
+
+    try {
+      localStorage.setItem('spooky_local_scores', JSON.stringify(this.scores));
+    } catch (e) {}
+
+    this.renderLeaderboard(game);
+    this.recentPlays.unshift(newEntry);
+    this.renderRecentPlays();
+
+    const rank = list.findIndex(e => e === newEntry) + 1;
+    const isAllTimeRecord = cleanScore > prevMax;
+
+    if (typeof window.onPlayRecordedInDatabase === 'function') {
+      window.onPlayRecordedInDatabase({
+        play: newEntry,
+        game,
+        rank: rank > 0 ? rank : list.length,
+        totalPlays: list.length,
+        isAllTimeRecord
+      });
+    }
+
+    if (window.spookyAudio) {
+      window.spookyAudio.playCandyChime();
     }
   }
 
@@ -240,7 +335,10 @@ class SpookyNetwork {
         text.textContent = 'Crypt Link: Synchronized (SQLite DB Live)';
       } else {
         dot.className = 'status-dot offline';
-        text.textContent = 'Crypt Link: Severed';
+        text.textContent = 'Crypt Link: Standalone (Local DB Mode)';
+      }
+    }
+  }
       }
     }
   }
